@@ -1,5 +1,9 @@
 # Completed
 
+## December 2026
+
+- **Border geometries are checked in the build.** `format-json` fails if a border is invalid after rounding, instead of writing it. See `decisions.md`.
+
 ## November 2026
 
 - **Modernized the toolchain for 6.0.0.** Synced the agent-practices scaffold (prompts became skills in `.claude/skills/`), replaced ESLint with oxlint, and upgraded to TypeScript 7. `bun audit` went from 25 advisories to none, all of which came from ESLint's dependencies.

@@ -1,10 +1,12 @@
-import rewind from '@mapbox/geojson-rewind';
+import process from 'node:process';
+import Coordinate from 'jsts/org/locationtech/jts/geom/Coordinate.js';
+import GeoJSONReader from 'jsts/org/locationtech/jts/io/GeoJSONReader.js';
+import GeometryFactory from 'jsts/org/locationtech/jts/geom/GeometryFactory.js';
+import IsValidOp from 'jsts/org/locationtech/jts/operation/valid/IsValidOp.js';
+import Orientation from 'jsts/org/locationtech/jts/algorithm/Orientation.js';
 
 const bordersFile = Bun.file('./src/data/borders.json');
 const borders = await bordersFile.json();
-
-// ensure exterior rings are counter-clockwise and interior rings are clockwise
-rewind(borders);
 
 const allowedKeys = ['type', 'features'];
 for (const key in borders) {
@@ -37,8 +39,6 @@ features.sort((feature1, feature2) => {
 });
 
 function roundCoordinatePrecision(feature) {
-  if (!feature.geometry || feature.geometry.type !== 'MultiPolygon') return;
-
   for (const j in feature.geometry.coordinates) {
     const polygon = feature.geometry.coordinates[j];
     for (const k in polygon) {
@@ -48,6 +48,32 @@ function roundCoordinatePrecision(feature) {
         part[l] = point.map((coord) => Math.round(coord * 100000) / 100000);
       }
     }
+  }
+}
+
+const reader = new GeoJSONReader(new GeometryFactory());
+
+// Returns a description of what's wrong with the geometry, or null if it's valid
+function getGeometryError(geometry) {
+  try {
+    const error = new IsValidOp(reader.read(geometry)).getValidationError();
+    if (!error) return null;
+    const { x, y } = error.getCoordinate();
+    return `${error.getMessage()} at [${x}, ${y}]`;
+  } catch (err) {   // the reader throws if a ring isn't closed or has too few points
+    return err.message;
+  }
+}
+
+// ensure exterior rings are counter-clockwise and interior rings are clockwise
+// (JSTS's `normalize()` would also reorder the points)
+function rewind(geometry) {
+  for (const polygon of geometry.coordinates) {
+    polygon.forEach((ring, i) => {
+      const isExterior = i === 0;
+      const coords = ring.map(([x, y]) => new Coordinate(x, y));
+      if (Orientation.isCCW(coords) !== isExterior) ring.reverse();
+    });
   }
 }
 
@@ -103,11 +129,34 @@ function validateFeature(feature) {
   }
 }
 
+const geometryErrors = [];
+
+// Round the coordinates, then check the result, because rounding can make a valid polygon invalid.
+// Don't repair it here: neighbors share border points, so changing one feature could open a gap or overlap.
+function processGeometry(feature) {
+  const geometry = feature.geometry;
+  if (!geometry) return;
+
+  let error;
+  if (geometry.type === 'MultiPolygon') {
+    roundCoordinatePrecision(feature); // remove any unncessary precision
+    error = getGeometryError(geometry);
+  } else {
+    error = `Expected a MultiPolygon, found a ${geometry.type}`;
+  }
+
+  if (error) {
+    geometryErrors.push(`'${feature.properties.nameEn}': ${error}`);
+  } else {
+    rewind(geometry);
+  }
+}
+
 for (const i in features) {
   const feature = features[i];
 
   processProperties(feature); // sort properties and strip unrecognized ones
-  roundCoordinatePrecision(feature); // remove any unncessary precision
+  processGeometry(feature);
   validateFeature(feature);
 
   outstring += JSON.stringify(feature);
@@ -117,5 +166,13 @@ for (const i in features) {
   outstring += '\n';
 }
 outstring += ']}';
+
+if (geometryErrors.length) {
+  for (const error of geometryErrors) {
+    console.error(`Error:  Invalid geometry for ${error}`);
+  }
+  console.error('borders.json was not changed. Fix the geometry and try again.');
+  process.exit(1);
+}
 
 await Bun.write(bordersFile, outstring);

@@ -35,3 +35,7 @@ oxlint replaced ESLint and typescript-eslint, which didn't support TypeScript 7 
 ## Tests import `node:assert`
 
 `bun:assert` works at runtime but has no type declarations, and seems to be an undocumented alias. `node:assert` is documented, Bun supports it, and its types come with `@types/bun`.
+
+## `format-json` checks borders, but doesn't repair them
+
+Rounding to 5 decimals can turn a valid polygon invalid (it happened in osmlab/name-suggestion-index#13553), so `scripts/format-json.js` checks each rounded geometry with JSTS, and fails without writing if one is invalid. name-suggestion-index repairs its geometries instead, but here neighbors share border points, so repairing one feature alone could open a gap or overlap with the next. `Polygon` geometries are rejected, because the public types and `aggregateFeature()` only handle `MultiPolygon`. JSTS also replaced `@mapbox/geojson-rewind`. It's a dev dependency for build scripts only; don't import it from `src/`.
