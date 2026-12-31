@@ -16,6 +16,25 @@ _Breaking changes, which may affect downstream projects, are marked with a_ ⚠�
 [#xxx]: https://github.com/rapideditor/country-coder/issues/xxx
 -->
 
+# 6.1.0
+##### 2026-Dec-31
+* ⚠️ TypeScript: `geometry` of a `RegionFeature` and `ccTLD` of `RegionFeatureProperties` can be `null`, to match the actual data ([#184])
+  * Code that reads `feature.geometry` may need a null check now. Features defined only by their members (e.g. United Kingdom) have no geometry of their own
+* Fix bounding box queries returning the same feature more than once, in `featuresContaining()` and functions like `iso1A2Codes()` ([#182])
+* Fix `maxLevel` being ignored for locations in Antarctica, which is a `region`, not a `country` ([#183])
+* Border refinements:
+  * Fix small overlaps ([#189]): Canada - Saint Pierre and Miquelon, China - Taiwan, China - Macau, Azerbaijan - Turkmenistan, Indonesia - Papua New Guinea, United States - Cuba
+  * Close thin gaps at sea ([#190]): Saint-Barthélemy, Great Chagos Bank, Lesser Sunda Islands
+* Development: check the borders for invalid geometry, overlaps and gaps when building ([#188],[#190])
+
+[#182]: https://github.com/rapideditor/country-coder/issues/182
+[#183]: https://github.com/rapideditor/country-coder/issues/183
+[#184]: https://github.com/rapideditor/country-coder/issues/184
+[#188]: https://github.com/rapideditor/country-coder/issues/188
+[#189]: https://github.com/rapideditor/country-coder/issues/189
+[#190]: https://github.com/rapideditor/country-coder/issues/190
+
+
 # 6.0.0
 ##### 2026-Nov-13
 * ⚠️ country-coder is published as an ES module only ([#180])
