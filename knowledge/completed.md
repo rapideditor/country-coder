@@ -2,6 +2,7 @@
 
 ## December 2026
 
+- **No more overlapping borders.** Fixed the six places where neighbors overlapped, most of them at sea. `lessons.md` says how to check for overlaps and gaps.
 - **Border geometries are checked in the build.** `format-json` fails if a border is invalid after rounding, instead of writing it. See `decisions.md`.
 
 ## November 2026
