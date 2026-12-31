@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import process from 'node:process';
 import type { Geometry, Position } from 'geojson';
 
-const script = resolve(import.meta.dir, '../scripts/format-json.js');
+const script = resolve(import.meta.dir, '../scripts/format-json.ts');
 
 
 describe('format-json', () => {

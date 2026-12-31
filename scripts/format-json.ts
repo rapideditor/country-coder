@@ -4,9 +4,16 @@ import GeoJSONReader from 'jsts/org/locationtech/jts/io/GeoJSONReader.js';
 import GeometryFactory from 'jsts/org/locationtech/jts/geom/GeometryFactory.js';
 import IsValidOp from 'jsts/org/locationtech/jts/operation/valid/IsValidOp.js';
 import Orientation from 'jsts/org/locationtech/jts/algorithm/Orientation.js';
+import type { Feature, Geometry, MultiPolygon } from 'geojson';
+import type { RegionFeatureProperties } from '../src/types.ts';
+
+// The source data has only some of the properties; the rest are filled in at load time
+type BorderProperties = Partial<RegionFeatureProperties> & Pick<RegionFeatureProperties, 'wikidata' | 'nameEn'>;
+type BorderFeature = Feature<Geometry | null, BorderProperties>;
+type BorderCollection = Record<string, unknown> & { features: Array<BorderFeature> };
 
 const bordersFile = Bun.file('./src/data/borders.json');
-const borders = await bordersFile.json();
+const borders = await bordersFile.json() as BorderCollection;
 
 const allowedKeys = ['type', 'features'];
 for (const key in borders) {
@@ -15,10 +22,9 @@ for (const key in borders) {
   }
 }
 
-const features = borders.features;
-delete borders.features;
+const { features, ...collection } = borders;
 
-let outstring = JSON.stringify(borders);
+let outstring = JSON.stringify(collection);
 outstring = outstring.substring(0, outstring.length - 1);
 outstring += ',"features":[\n';
 
@@ -33,20 +39,17 @@ features.sort((feature1, feature2) => {
   compare = code1.localeCompare(code2, 'en');
   if (compare) return compare;
 
-  code1 = parseInt(feature1.properties.wikidata.slice(1), 10);
-  code2 = parseInt(feature2.properties.wikidata.slice(1), 10);
-  return code1 - code2;
+  const id1 = parseInt(feature1.properties.wikidata.slice(1), 10);
+  const id2 = parseInt(feature2.properties.wikidata.slice(1), 10);
+  return id1 - id2;
 });
 
-function roundCoordinatePrecision(feature) {
-  for (const j in feature.geometry.coordinates) {
-    const polygon = feature.geometry.coordinates[j];
-    for (const k in polygon) {
-      const part = polygon[k];
-      for (const l in part) {
-        const point = part[l];
-        part[l] = point.map((coord) => Math.round(coord * 100000) / 100000);
-      }
+function roundCoordinatePrecision(geometry: MultiPolygon): void {
+  for (const polygon of geometry.coordinates) {
+    for (const ring of polygon) {
+      ring.forEach((point, i) => {
+        ring[i] = point.map((coord) => Math.round(coord * 100000) / 100000);
+      });
     }
   }
 }
@@ -54,20 +57,20 @@ function roundCoordinatePrecision(feature) {
 const reader = new GeoJSONReader(new GeometryFactory());
 
 // Returns a description of what's wrong with the geometry, or null if it's valid
-function getGeometryError(geometry) {
+function getGeometryError(geometry: MultiPolygon): string | null {
   try {
     const error = new IsValidOp(reader.read(geometry)).getValidationError();
     if (!error) return null;
     const { x, y } = error.getCoordinate();
     return `${error.getMessage()} at [${x}, ${y}]`;
   } catch (err) {   // the reader throws if a ring isn't closed or has too few points
-    return err.message;
+    return err instanceof Error ? err.message : String(err);
   }
 }
 
 // ensure exterior rings are counter-clockwise and interior rings are clockwise
 // (JSTS's `normalize()` would also reorder the points)
-function rewind(geometry) {
+function rewind(geometry: MultiPolygon): void {
   for (const polygon of geometry.coordinates) {
     polygon.forEach((ring, i) => {
       const isExterior = i === 0;
@@ -94,21 +97,20 @@ const allowedProperties = [
   'roadSpeedUnit',
   'roadHeightUnit',
   'callingCodes'
-];
+] as const satisfies ReadonlyArray<keyof RegionFeatureProperties>;
 
 // Keep only the allowed properties, and order them as above
-function processProperties(feature) {
-  const keepProps = {};
-  for (const k of allowedProperties) {
-    if (feature.properties.hasOwnProperty(k)) {
-      keepProps[k] = feature.properties[k];
-    }
-  }
-  feature.properties = keepProps;
+function processProperties(feature: BorderFeature): void {
+  const properties = feature.properties;
+  feature.properties = Object.fromEntries(
+    allowedProperties
+      .filter((k) => Object.hasOwn(properties, k))
+      .map((k) => [k, properties[k]])
+  ) as BorderProperties;
 }
 
 
-function validateFeature(feature) {
+function validateFeature(feature: BorderFeature): void {
   if (!feature.geometry) {
     const name = feature.properties.nameEn;
     if (feature.properties.roadSpeedUnit) {
@@ -129,38 +131,36 @@ function validateFeature(feature) {
   }
 }
 
-const geometryErrors = [];
+const geometryErrors: Array<string> = [];
 
 // Round the coordinates, then check the result, because rounding can make a valid polygon invalid.
 // Don't repair it here: neighbors share border points, so changing one feature could open a gap or overlap.
-function processGeometry(feature) {
+function processGeometry(feature: BorderFeature): void {
   const geometry = feature.geometry;
   if (!geometry) return;
 
-  let error;
-  if (geometry.type === 'MultiPolygon') {
-    roundCoordinatePrecision(feature); // remove any unncessary precision
-    error = getGeometryError(geometry);
-  } else {
-    error = `Expected a MultiPolygon, found a ${geometry.type}`;
+  const name = feature.properties.nameEn;
+  if (geometry.type !== 'MultiPolygon') {
+    geometryErrors.push(`'${name}': Expected a MultiPolygon, found a ${geometry.type}`);
+    return;
   }
 
+  roundCoordinatePrecision(geometry); // remove any unncessary precision
+  const error = getGeometryError(geometry);
   if (error) {
-    geometryErrors.push(`'${feature.properties.nameEn}': ${error}`);
+    geometryErrors.push(`'${name}': ${error}`);
   } else {
     rewind(geometry);
   }
 }
 
-for (const i in features) {
-  const feature = features[i];
-
+for (const [i, feature] of features.entries()) {
   processProperties(feature); // sort properties and strip unrecognized ones
   processGeometry(feature);
   validateFeature(feature);
 
   outstring += JSON.stringify(feature);
-  if (parseFloat(i) !== features.length - 1) {
+  if (i !== features.length - 1) {
     outstring += ',';
   }
   outstring += '\n';
