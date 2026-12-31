@@ -96,6 +96,8 @@ describe('country-coder', () => {
 
         assert.equal(coder.feature('BOTS')?.properties.level, 'subcountryGroup');
 
+        assert.equal(coder.feature('AQ')?.properties.level, 'region');
+
         assert.equal(coder.feature('OMR')?.properties.level, 'subunion');
         assert.equal(coder.feature('OCT')?.properties.level, 'subunion');
 
@@ -122,6 +124,26 @@ describe('country-coder', () => {
             assert.equal(levels.length, [...new Set(levels)].length);
           }
         }
+      });
+    });
+
+    describe('geometry', () => {
+      it('may be null for a feature made up of other features', () => {
+        const kingdom = coder.feature('GB');
+        assert.ok(kingdom);
+        assert.equal(kingdom.geometry, null);
+        const region: coder.RegionFeature = { type: 'Feature', properties: kingdom.properties, geometry: null };
+        const collection: coder.RegionFeatureCollection = { type: 'FeatureCollection', features: [region] };
+        assert.deepEqual(collection.features, [kingdom]);
+      });
+    });
+
+    describe('ccTLD', () => {
+      it('may be null for a feature explicitly without one (Sark)', () => {
+        const sark = coder.feature('Sark');
+        assert.ok(sark);
+        const properties: coder.RegionFeatureProperties = { ...sark.properties, ccTLD: null };
+        assert.deepEqual(sark.properties, properties);
       });
     });
   });
@@ -441,6 +463,11 @@ describe('country-coder', () => {
         assert.equal(coder.feature([0, -90])?.properties.iso1A2, 'AQ');
         assert.equal(coder.feature([0, -90], { level: 'country' })?.properties.iso1A2, 'AQ');
       });
+      it('returns null for South Pole, maxLevel below region', () => {
+        for (const maxLevel of ['country', 'sharedLandform', 'intermediateRegion', 'subregion'] as const) {
+          assert.equal(coder.feature([0, -90], { maxLevel }), null);
+        }
+      });
       it('returns null for North Pole', () => {
         assert.equal(coder.feature([0, 90]), null);
         assert.equal(coder.feature([0, 90], { level: 'country' }), null);
@@ -630,8 +657,20 @@ describe('country-coder', () => {
         assert.equal(coder.iso1A2Code([-2.35, 49.43], { level: 'country' }), 'GB');
       });
 
+      it('codes location with maxLevel=country: Berlin, Germany as DE', () => {
+        assert.equal(coder.iso1A2Code([13.4, 52.5], { maxLevel: 'country' }), 'DE');
+      });
+
       it('codes South Pole as AQ', () => {
+        assert.equal(coder.iso1A2Code([0, -90]), 'AQ');
         assert.equal(coder.iso1A2Code([0, -90], { level: 'country' }), 'AQ');
+        assert.equal(coder.iso1A2Code([0, -90], { maxLevel: 'region' }), 'AQ');
+      });
+
+      it('does not code South Pole, maxLevel below region', () => {
+        for (const maxLevel of ['country', 'sharedLandform', 'intermediateRegion', 'subregion'] as const) {
+          assert.equal(coder.iso1A2Code([0, -90], { maxLevel }), null);
+        }
       });
 
       it('does not code North Pole', () => {
@@ -904,6 +943,13 @@ describe('country-coder', () => {
       assert.deepEqual(coder.iso1A2Codes([-74, 40.6, -71.3, 44.7]), ['US', 'UN']);
       // area overlapping both US and Canada
       assert.deepEqual(coder.iso1A2Codes([-74, 40.6, -71.3, 45]), ['CA', 'UN', 'US']);
+    });
+
+    it('codes each feature once for a bounding box overlapping several of its polygons', () => {
+      const codes = coder.iso1A2Codes([-180, -90, 180, 90]);
+      assert.equal(codes.length, new Set(codes).size);
+      assert.ok(codes.includes('FJ'));
+      assert.ok(codes.includes('BE'));
     });
 
     it('does not code invalid arguments', () => {
@@ -1273,6 +1319,19 @@ describe('country-coder', () => {
 
       it('does not code North Pole', () => {
         assert.deepEqual(coder.featuresContaining([0, 90]), []);
+      });
+    });
+    describe('by bounding box', () => {
+      it('returns each feature once when the box overlaps several of its polygons', () => {
+        const ids = coder.featuresContaining([-180, -90, 180, 90]).map(feature => feature.properties.id);
+        assert.equal(ids.filter(id => id === 'FJ').length, 1);
+        assert.equal(ids.filter(id => id === 'BE').length, 1);
+        assert.equal(ids.length, new Set(ids).size);
+        assert.ok(ids.includes('001'));
+      });
+
+      it('returns no features for a polar ocean', () => {
+        assert.deepEqual(coder.featuresContaining([-1, 88, 1, 89]), []);
       });
     });
     describe('by code', () => {

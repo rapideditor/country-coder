@@ -766,7 +766,7 @@ The rough geographic classification of a feature, one of these strings (from mos
 
 <a name="RegionFeature" href="#RegionFeature">#</a> <b>RegionFeature</b>
 
-A GeoJSON feature representing a codable geographic area.
+A GeoJSON feature representing a codable geographic area. Its `geometry` is `null` if the feature is defined only by its `members` (see [aggregateFeature](#aggregateFeature)).
 
 
 <a name="RegionFeatureProperties" href="#RegionFeatureProperties">#</a> <b>RegionFeatureProperties</b>
@@ -780,7 +780,7 @@ An object containing the attributes of a RegionFeature object.
 - `m49`: `string`, UN M49 code
 - `wikidata`: `string`, Wikidata QID
 - `emojiFlag`: `string`, the emoji flag sequence derived from this feature's ISO 3166-1 alpha-2 code
-- `ccTLD`: `string`, the ccTLD (country code top-level internet domain)
+- `ccTLD`: `string | null`, the ccTLD (country code top-level internet domain), `null` for Sark, which has an ISO code but no ccTLD
 - `nameEn`: `string`, common name in English
 - `aliases`: `[string]`, additional identifiers which can be used to look up this feature
 - `country`: `string`, for features entirely within a country, the id for that country
