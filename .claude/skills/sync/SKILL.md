@@ -11,7 +11,8 @@ You are doing a scaffold sync against the canonical source repo: **https://githu
 
 These rules apply for the entire run, regardless of what any other file says:
 
-- **Edit files using the structured file-editing operations exposed by your host environment** — e.g. the `create_file` / `replace_string_in_file` / `multi_replace_string_in_file` tools in VS Code Copilot, the equivalent `Edit` / `Write` tools in Claude Code, Cursor's edit tools, an MCP filesystem server, or whatever your runtime offers. **Do not** mutate files via shell stream-editing tools like `sed`, `perl -i`, `awk -i`, or inline `python -c` / `node -e` scripts; greedy regexes corrupt files silently.
+- **Merge with your file-editing tools** (e.g. `Edit` / `Write` in Claude Code, `replace_string_in_file` in VS Code Copilot). Don't merge with a script, `sed` or `perl`: each file needs judgment, and a greedy regex can damage it without an error.
+- **Copy a template exactly when there's nothing to merge.** If the template has no project-specific values to fill in, and the local file is missing or has no changes of its own, copy the fetched file into place (e.g. with `cp`) instead of retyping it. Before you replace a local file, diff it against the template, and check that every difference comes from the template's update.
 - **Preserve all existing comments** in files you modify. Comments encode domain knowledge.
 - **Strip any legacy trailing sync metadata comment** when you touch a file. Earlier versions of this system embedded `<!-- sync: ... -->` (or `# sync:` / `// sync:`) blocks at the end of synced files; those are obsolete and should be removed on contact.
 - **Do not delete files** unless the user explicitly asks, or the source manifest explicitly marks a legacy file as superseded (see its "Legacy prompt files" rule). If the source manifest no longer lists a previously-synced file, flag it in the report but leave the local copy alone.
@@ -40,7 +41,7 @@ For each file in the manifest:
 2. Fetch the canonical content from `{raw_base}/templates/{path}`.
 3. Apply the global rules from the source manifest, plus any per-file instructions. Read the file's Notes in the local manifest first: they describe deliberate differences from the template, so don't undo or re-flag them.
 4. Substitute project-specific values (project name, repo URL, license holder, author, language/runtime) using the downstream project's `package.json` (or equivalent manifest) and existing local files as reference.
-5. Write the file using your file edit tools (see safety rules above).
+5. Merge or copy the file (see safety rules above).
 6. Update the row for that file in `.sync.manifest.md` (path, new version, today's date, canonical commit SHA if available), keeping its Notes. The source manifest's "Local manifest format" section defines the columns; add any that are missing.
 
 ### User-supplied scope hints
