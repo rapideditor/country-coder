@@ -2,7 +2,7 @@
 
 ## December 2026
 
-- **No more overlapping borders.** Fixed the six places where neighbors overlapped, most of them at sea.
+- **No more overlapping borders.** Fixed the six places where neighbors overlapped, most of them at sea, and closed three thin gaps at sea where three regions meet.
 - **Borders are checked in the build.** `format-json` fails if a border is invalid after rounding, if two regions overlap, or if there's a gap between them, instead of writing it. See `decisions.md`.
 
 ## November 2026
