@@ -1,13 +1,18 @@
 # Lessons
 
-## Checking the borders for overlaps and gaps
+## Fixing overlaps and gaps between borders
 
-Regions with a geometry shouldn't overlap, and neighbors should share the exact same points along their border. `format-json` only checks each geometry on its own, so after changing borders, check them against each other with a throwaway JSTS script:
+`format-json` fails if two regions overlap, or if there's a gap between them. The usual cause is a border point that only one neighbor has. To fix it, add that point to the other region too. Rounding isn't a cause, because both sides round the same way.
 
-- **Overlaps:** intersect every pair of geometries whose bounding boxes overlap (`OverlayOp.intersection`). Any area above zero is an overlap. It takes a second or two.
-- **Enclosed gaps:** union everything (`UnionOp.union`) and list the holes. The 16 that are left are open sea, and the smallest is about 400 km². A small one is a mistake.
-- **Gaps open to the sea:** grow the union slightly and shrink it back (`BufferOp.bufferOp`, about 50 m), then subtract the original. Most of what fills in is where two sea borders meet at a point and then diverge, which is fine.
+**Adding a point can move a long sea border.** The straight edge bends to meet the new point, which can leave a strip of sea that belongs to no region (about 480 km² in the Gulf, when the overlap between the US and Cuba was fixed). `format-json` can't see that if the strip is open to the sea. After a fix, compare each changed region with its old geometry (`OverlayOp.difference`, both ways). If too much moved, also add the point where the two borders cross.
 
-The usual cause is a point that only one neighbor has: it sits just inside the other's straight edge. To fix it, add that point to the other region too. Rounding isn't a cause, because both sides round the same way.
+## Gaps that `format-json` ignores
 
-In December 2026 this found six overlaps, the largest 106 km² (Canada and Saint Pierre and Miquelon), and no gaps that needed fixing.
+- **Large enclosed gaps between three or more regions** are open sea. So if a region lacks a point where three regions meet, `format-json` may miss the gap (it missed about half in a test). A point between two regions is always caught. The three smallest are thin triangles where three regions meet: Saint-Barthélemy, Saint-Martin and Sint Maarten (71 km²), the Chagos atolls (342 km²), and East Timor, Maluku and the Lesser Sunda Islands (403 km²).
+- **Narrow gaps open to the sea** are where two sea borders meet at a point and then diverge. In December 2026 there were 182, and none needed fixing, so there's no check for them.
+
+## JSTS
+
+- Overlay results can mix points, lines, polygons and empty polygons. Keep only the parts with an area.
+- A gap between regions that touch only at points isn't a hole in their union. Subtract the union from a box around the world instead.
+- Overlay operations can throw "found non-noded intersection" when two borders almost match. `EnhancedPrecisionOp` doesn't help, because its fallback calls `isValid()`, which needs `monkey.js`.
