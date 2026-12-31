@@ -22,13 +22,15 @@ describe('format-json', () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  // Runs the script on a copy of the project layout that has only the given geometry
-  async function format(geometry: Geometry) {
+  // Runs the script on a copy of the project layout that has only the given geometry, and optionally some neighbors
+  async function format(...geometries: [Geometry, ...Geometry[]]) {
     const file = Bun.file(join(dir, 'src/data/borders.json'));
-    const before = JSON.stringify({
-      type: 'FeatureCollection',
-      features: [{ type: 'Feature', properties: { wikidata: 'Q1', nameEn: 'Testland' }, geometry }]
-    });
+    const features = geometries.map((geometry, i) => ({
+      type: 'Feature',
+      properties: { wikidata: `Q${i + 1}`, nameEn: i ? `Neighborland ${i}` : 'Testland' },
+      geometry
+    }));
+    const before = JSON.stringify({ type: 'FeatureCollection', features });
     await Bun.write(file, before);
 
     const proc = Bun.spawnSync([process.execPath, script], { cwd: dir });
@@ -50,7 +52,8 @@ describe('format-json', () => {
   });
 
   it('winds exterior rings counterclockwise and holes clockwise', async () => {
-    const result = await format(multiPolygon(shell.toReversed(), hole.toReversed()));
+    const enclave = multiPolygon(hole.toReversed());
+    const result = await format(multiPolygon(shell.toReversed(), hole.toReversed()), enclave);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(result.geometry, multiPolygon(shell, hole));
   });
@@ -82,5 +85,47 @@ describe('format-json', () => {
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /'Testland': Expected a MultiPolygon, found a Polygon/);
     assert.ok(result.unchanged);
+  });
+
+  // `shell` on the left and a neighbor on the right, with an extra border point at the given longitude
+  const shellWithPoint = (x: number) => multiPolygon([[0, 0], [5, 0], [x, 2.5], [5, 5], [0, 5], [0, 0]]);
+  const neighbor = multiPolygon([[5, 0], [10, 0], [10, 5], [5, 5], [5, 0]]);
+
+  it('accepts neighbors that share their border points', async () => {
+    const result = await format(multiPolygon(shell), neighbor);
+    assert.equal(result.exitCode, 0, result.stderr);
+  });
+
+  it('fails without writing if neighbors overlap', async () => {
+    const result = await format(shellWithPoint(5.001), neighbor);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /'Testland' and 'Neighborland 1' overlap near \[5/);
+    assert.ok(result.unchanged);
+  });
+
+  it('fails without writing if there is a gap between two neighbors', async () => {
+    const result = await format(shellWithPoint(4.9), neighbor);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /Gap of 3100 km² next to 'Testland', 'Neighborland 1' near \[/);
+    assert.ok(result.unchanged);
+  });
+
+  // Three regions around a triangle with corners at [0, 0], [size, 0] and [0, size]
+  const around = (size: number) => [
+    multiPolygon([[0, 0], [0, -5], [5, -5], [size, 0], [0, 0]]),
+    multiPolygon([[0, 0], [0, size], [-5, 5], [-5, 0], [0, 0]]),
+    multiPolygon([[size, 0], [5, 5], [0, size], [size, 0]])
+  ] as const;
+
+  it('fails without writing if there is a small gap between three neighbors', async () => {
+    const result = await format(...around(0.05));
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /Gap of 15 km² next to 'Testland', 'Neighborland 1', 'Neighborland 2' near \[/);
+    assert.ok(result.unchanged);
+  });
+
+  it('accepts a large gap between three neighbors', async () => {
+    const result = await format(...around(1));
+    assert.equal(result.exitCode, 0, result.stderr);
   });
 });
