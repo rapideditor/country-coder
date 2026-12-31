@@ -30,7 +30,7 @@ Group, member and which-polygon result IDs always come from the data itself, so 
 
 ## Lint with oxlint
 
-oxlint replaced ESLint and typescript-eslint, which didn't support TypeScript 7 and brought in all of `bun audit`'s advisories. `.oxlintrc.json` keeps the old rules where oxlint has them; formatting rules and a few rules oxlint lacks were dropped (listed in bf08c4c).
+oxlint replaced ESLint and typescript-eslint, which didn't support TypeScript 7 and brought in all of `bun audit`'s advisories. `.oxlintrc.json` keeps the old rules where oxlint has them; formatting rules and a few rules oxlint lacks were dropped (listed in bf08c4c). It lists only what differs from oxlint's defaults. `no-undef` is left out because TypeScript already catches undefined names, and the build catches Bun or Node globals in `src/` (see "Two tsconfigs").
 
 ## Tests import `node:assert`
 
