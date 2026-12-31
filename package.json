@@ -52,7 +52,7 @@
     "check:lint": "oxlint ./scripts ./src ./test",
     "check:ts": "tsc",
     "clean": "bun ./scripts/clean.ts",
-    "format": "bun ./scripts/format-json.js",
+    "format": "bun ./scripts/format-json.ts",
     "package": "bun run --sequential package:pack package:publint package:attw",
     "package:pack": "bun pm pack --quiet --ignore-scripts --destination ./build",
     "package:publint": "publint --level warning ./build/*.tgz",
