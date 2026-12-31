@@ -183,9 +183,9 @@ function getOverlapErrors(regions: Array<Region>): Array<string> {
   return errors;
 }
 
-// The enclosed gaps that aren't mistakes are open sea. They're between at least 3 regions, and the smallest is about 71 km².
+// The enclosed gaps that aren't mistakes are open sea. They're between at least 3 regions, and the smallest is about 950 km².
 const minGapRegions = 3;
-const minGapArea = 50;
+const minGapArea = 900;
 
 // Returns a description of each enclosed gap that has too few regions around it, or is too small
 function getGapErrors(regions: Array<Region>): Array<string> {

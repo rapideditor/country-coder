@@ -8,7 +8,7 @@
 
 ## Gaps that `format-json` ignores
 
-- **Large enclosed gaps between three or more regions** are open sea. So if a region lacks a point where three regions meet, `format-json` may miss the gap (it missed about half in a test). A point between two regions is always caught. The three smallest are thin triangles where three regions meet: Saint-Barthélemy, Saint-Martin and Sint Maarten (71 km²), the Chagos atolls (342 km²), and East Timor, Maluku and the Lesser Sunda Islands (403 km²).
+- **Large enclosed gaps between three or more regions** are open sea. So if a region lacks a point where three regions meet, `format-json` may miss the gap (it missed 17 of 100 in a test). A point between two regions is always caught. The smallest is about 950 km², between Italy, France and Monaco.
 - **Narrow gaps open to the sea** are where two sea borders meet at a point and then diverge. In December 2026 there were 182, and none needed fixing, so there's no check for them.
 
 ## JSTS
